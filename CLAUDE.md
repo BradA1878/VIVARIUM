@@ -22,15 +22,24 @@ The game needs no backend or keys. Backend env (all optional, see `.env.example`
 
 Main session is the architect and the only thing trusted. Subagents are hands. Everything below is scoped to this repo. If a change looks like it needs edits elsewhere, stop and say so instead of reaching.
 
-**Investigate.** Fan out parallel read-only subagents (model: sonnet) to map the territory. Synthesis stays in the main session. Before writing the spec, the main session does its own targeted read of the seams the change touches so the plan rests on first-hand reading, not on someone else's summary.
+**Models.** Give each subagent the cheapest model that can do its task well:
+
+- **haiku** for lookups and searches: finding where something is defined or used, listing what matches, reading files or logs and reporting what they say, running a command and reporting its output, or making an edit the brief spells out exactly.
+- **sonnet** for briefed work that takes judgment: explaining how something works, implementing a task brief, writing tests.
+- **opus** for adversarial review, and for any delegated task where a wrong answer would be costly or hard to spot.
+- **fable** only when I ask for it.
+
+If a subagent's result comes back wrong or incomplete, re-dispatch it on the next model up (haiku, then sonnet, then opus) instead of retrying the same model.
+
+**Investigate.** Fan out parallel read-only subagents (model: haiku to find where things are, sonnet to explain how they work) to map the territory. Synthesis stays in the main session. Before writing the spec, the main session does its own targeted read of the seams the change touches so the plan rests on first-hand reading, not on someone else's summary.
 
 **Plan.** Main session writes the plan as self-contained task briefs: files in scope, interfaces, conventions to follow, acceptance criteria, do-not-touch list. If a brief needs a follow-up question to execute, it isn't finished. Sequence the work into phases: shared plumbing first >> per-unit fan-out on disjoint files >> adversarial review.
 
-**Implement.** Delegate well-specified mechanical tasks to write-capable subagents (model: sonnet). Parallel only when tasks touch disjoint files, otherwise serialize. Novel, cross-cutting, or judgment-heavy work stays in the main session.
+**Implement.** Delegate well-specified mechanical tasks to write-capable subagents (model: sonnet, or haiku when the brief spells out the exact edit). Parallel only when tasks touch disjoint files, otherwise serialize. Novel, cross-cutting, or judgment-heavy work stays in the main session.
 
 **Checkpoint each phase.** Main session runs the build and tests itself, reads the actual `git diff`, then commits. A subagent saying "done" or "tests pass" is a claim, not evidence. Verify the claim before verifying the work, then verify the work.
 
-**Adversarial review.** Fan out reviewers against the briefs and the diff, looking for missed criteria, stubbed or faked implementations, and regressions. Their findings are leads. Main session confirms each one in the code before acting.
+**Adversarial review.** Fan out reviewers (model: opus) against the briefs and the diff, looking for missed criteria, stubbed or faked implementations, and regressions. Their findings are leads. Main session confirms each one in the code before acting.
 
 **Final audit.** Main session reads the full diff end to end, runs the whole suite, and checks the result against the original acceptance criteria personally.
 
