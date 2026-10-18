@@ -100,6 +100,10 @@ The fastest correctness loop is `npm run typecheck && npm test`. For anything vi
 
 Render-cost note: the `PerfGovernor` and the unit tests only see CPU time. Measure GPU cost with an `EXT_disjoint_timer_query_webgl2` query around `renderer.scene.render()` in a fresh 1440×900 context at `deviceScaleFactor: 2` (a Retina window; the default Playwright page is DPR 1), unpaused at 1× so the sky re-bakes as it does in play (a paused scene hides per-bake spikes). CI's e2e (ubuntu-latest) has no GPU, so WebGL there is SwiftShader on the CPU: AUTO stays on the bottom step, render work that costs nothing on the Mac can still slow the page enough to time tests out, and a local `--use-angle=swiftshader` run on a fast Mac does not reproduce that. Keep e2e specs off HIGH except for brief checks, and freeze the render loop (`renderer.running = false` + `cancelAnimationFrame(renderer.raf)`, then `renderer.start()`) around a canvas click whose target is read from an easing camera.
 
+## Shipping
+
+Push to `main`; nothing ships until bradanderson.org's `VIVARIUM_COMMIT` pin moves to a commit whose CI run is green. The site's nightly `sync-vivarium.yml` moves it; to ship the same day, dispatch it by hand (it re-checks CI). The exact steps are in bradanderson.org's CLAUDE.md ("VIVARIUM is pinned"). It isn't deployed until the live site serves the new bundle hash, so poll for that before saying so.
+
 ## Scope note
 
 Treat `docs/planning/vivarium-design.md` as the project's *starting point*, not a spec — the codebase has deliberately grown past it. The deeper guides in `docs/` (architecture, engine, agent-layer, gameplay, rendering, development — indexed in `docs/README.md`) document the system as it actually is. Don't gate ideas as "out of scope." Surface genuine engineering tradeoffs (above all, anything that would compromise engine determinism) as informed choices, not vetoes.
