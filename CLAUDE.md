@@ -20,30 +20,41 @@ The game needs no backend or keys. Backend env (all optional, see `.env.example`
 
 ## Model routing
 
-Main session is the architect and the only thing trusted. Subagents are hands. Everything below is scoped to this repo. If a change looks like it needs edits elsewhere, stop and say so instead of reaching.
+Main session is the architect and the only thing trusted. Subagents are hands. Max agents: 25. Everything below is scoped to this repo. If a change looks like it needs edits elsewhere, stop and say so instead of reaching.
 
 **Models.** Give each subagent the cheapest model that can do its task well:
 
 - **haiku** for lookups and searches: finding where something is defined or used, listing what matches, reading files or logs and reporting what they say, running a command and reporting its output, or making an edit the brief spells out exactly.
 - **sonnet** for briefed work that takes judgment: explaining how something works, implementing a task brief, writing tests.
 - **opus** for adversarial review, and for any delegated task where a wrong answer would be costly or hard to spot.
-- **fable** only when I ask for it.
+- **fable** for delegated work complex enough that opus is likely to get it wrong or already has: a root cause that a round of investigation did not find, a design decision that spans several systems, subtle concurrency or data-integrity work. No need to ask me first. State the reason in one line when you dispatch it, and use it for the one or two agents that need it, not as the tier for a whole fan-out.
 
-If a subagent's result comes back wrong or incomplete, re-dispatch it on the next model up (haiku, then sonnet, then opus) instead of retrying the same model.
+If a subagent's result comes back wrong or incomplete, re-dispatch it on the next model up (haiku, then sonnet, then opus, then fable) instead of retrying the same model. Before the step to fable, confirm the brief was not the cause.
 
-**Investigate.** Fan out parallel read-only subagents (model: haiku to find where things are, sonnet to explain how they work) to map the territory. Synthesis stays in the main session. Before writing the spec, the main session does its own targeted read of the seams the change touches so the plan rests on first-hand reading, not on someone else's summary.
+**Investigate.** Fan out parallel read-only subagents (model: haiku to find where things are, sonnet to explain how they work) to map the territory. Synthesis stays in the main session. Before writing the spec, the main session does its own targeted read of the seams the change touches (registries, flags, model config, prompt formatters, whatever they are here) so the plan rests on first-hand reading, not on someone else's summary.
+
+**Hard problems.** When the cause is unknown, more than one design is viable, or a first attempt has already failed, do not fan out copies of one brief. N agents on the same brief mostly return one answer N times, and the main session still has to read all N. Split the problem first and give each agent a goal and focus area that no other agent has:
+
+- a different hypothesis to confirm or rule out
+- a different layer or subsystem
+- a different evidence source: the code, git history, logs or a live repro, the dependency's docs and issues
+- a different stance: argue for A, argue for B, look for what breaks the leading option
+
+Dispatch as many agents as there are angles that really differ, not as many as the cap allows. If two briefs would open the same files to answer the same question, merge them. Each brief carries what is already known and ruled out so nobody re-derives it, names the one question that agent owns, and lists the angles that belong to other agents. A question that depends on another agent's answer waits for that answer.
+
+Reports come back in one fixed form (answer, evidence with file and line, what was not checked) so the main session can compare them side by side. Work in rounds: wide and cheap first to rule out angles, then fewer agents on stronger models against what is left, each with a new brief built from what the last round found. Put two agents on the same question only on purpose, to verify an answer that is costly to get wrong, and keep the first one's conclusion out of the second one's brief. These agents report and do not fix. The decision stays in the main session.
 
 **Plan.** Main session writes the plan as self-contained task briefs: files in scope, interfaces, conventions to follow, acceptance criteria, do-not-touch list. If a brief needs a follow-up question to execute, it isn't finished. Sequence the work into phases: shared plumbing first >> per-unit fan-out on disjoint files >> adversarial review.
 
-**Implement.** Delegate well-specified mechanical tasks to write-capable subagents (model: sonnet, or haiku when the brief spells out the exact edit). Parallel only when tasks touch disjoint files, otherwise serialize. Novel, cross-cutting, or judgment-heavy work stays in the main session.
+**Implement.** Delegate well-specified mechanical tasks to write-capable subagents (model: sonnet, haiku when the brief spells out the exact edit, opus when a wrong result would be costly or hard to spot). Parallel only when tasks touch disjoint files, otherwise serialize. Novel, cross-cutting, or judgment-heavy work stays in the main session by default. The main session may hand a hard piece to an opus subagent (or fable, under the rule above) when the piece is separable and its brief is complete.
 
 **Checkpoint each phase.** Main session runs the build and tests itself, reads the actual `git diff`, then commits. A subagent saying "done" or "tests pass" is a claim, not evidence. Verify the claim before verifying the work, then verify the work.
 
-**Adversarial review.** Fan out reviewers (model: opus) against the briefs and the diff, looking for missed criteria, stubbed or faked implementations, and regressions. Their findings are leads. Main session confirms each one in the code before acting.
+**Adversarial review.** Split the diff into disjoint slices by unit of work and give each reviewer (model: opus) one slice plus only the briefs that cover it, looking for missed criteria, stubbed or faked implementations, and regressions. A small diff gets one reviewer. Never give two reviewers the same slice with the same checklist. Their findings are leads. Main session confirms each one in the code before acting.
 
 **Final audit.** Main session reads the full diff end to end, runs the whole suite, and checks the result against the original acceptance criteria personally.
 
-**Skip all of this** when the work is a single file with no interface change. Direct work is cheaper than orchestration overhead.
+**Skip all of this** when the work is a single file with no interface change, or anything you could finish faster than you could write the brief. Direct work beats orchestration overhead more often than it feels like it does.
 
 ### Verification commands
 
